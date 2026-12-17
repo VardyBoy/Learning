@@ -1,0 +1,118 @@
+#Stage A: Data Preparation
+import numpy as np
+import tensorflow as tf
+import matplotlib.pyplot as plt
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Embedding, Lambda, Dense
+from tensorflow.keras.preprocessing.text import Tokenizer
+#from tensorflow.keras.preprocessing.sequence import skipgrams
+text = """
+machine learning is interesting
+deep learning is a part of machine learning
+natural language processing works with text
+machine learning helps computers learn
+deep learning uses neural networks
+natural language processing is a part of artificial intelligence
+computers learn from data
+artificial intelligence is transforming technology
+"""
+tokenizer = Tokenizer()
+tokenizer.fit_on_texts([text])
+
+word_index = tokenizer.word_index
+vocab_size = len(word_index) + 1
+
+print("Word Index:", word_index)
+print("Vocabulary Size:", vocab_size)
+window_size = 2
+
+sequences = tokenizer.texts_to_sequences([text])[0]
+
+X = []
+y = []
+
+for i in range(window_size, len(sequences) - window_size):
+
+    context = (
+        sequences[i-window_size:i] +
+        sequences[i+1:i+window_size+1]
+    )
+
+    target = sequences[i]
+
+    X.append(context)
+    y.append(target)
+
+X = np.array(X)
+y = np.array(y)
+
+print("Input shape:", X.shape)
+print("Target shape:", y.shape)
+
+print("Sample Context:", X[0])
+print("Sample Target:", y[0])
+index_word = {v: k for k, v in word_index.items()}
+
+for i in range(5):
+    context_words = [index_word[w] for w in X[i]]
+    target_word = index_word[y[i]]
+
+    print("Context:", context_words)
+    print("Target:", target_word)
+    print()
+embedding_dim = 50
+
+model = Sequential([
+    Embedding(
+        input_dim=vocab_size,
+        output_dim=embedding_dim,
+        input_length=window_size * 2
+    ),
+
+    Lambda(lambda x: tf.reduce_mean(x, axis=1)),
+
+    Dense(vocab_size, activation='softmax')
+])
+
+model.summary()
+model.compile(
+    optimizer='adam',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+print("Model compiled successfully!")
+history = model.fit(
+    X,
+    y,
+    epochs=100,
+    verbose=1
+)
+plt.figure(figsize=(8, 5))
+
+plt.plot(history.history['loss'])
+
+plt.title("CBOW Training Loss")
+plt.xlabel("Epochs")
+plt.ylabel("Loss")
+
+plt.grid()
+plt.show()
+def predict_word(context_words):
+
+    context = [word_index[word] for word in context_words]
+
+    context = np.array([context])
+
+    prediction = model.predict(context, verbose=0)
+
+    predicted_index = np.argmax(prediction)
+
+    return index_word.get(predicted_index, "Unknown")
+
+
+context = ["machine", "is", "interesting", "deep"]
+
+print("Context Words:", context)
+print("Predicted Word:", predict_word(context))

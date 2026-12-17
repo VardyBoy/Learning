@@ -1,0 +1,65 @@
+import random
+import numpy as np
+import matplotlib.pyplot as plt
+import tensorflow as tf
+from tensorflow import keras
+(x_train, y_train), (x_test, y_test) = keras.datasets.mnist.load_data()
+
+x_train = x_train / 255.0
+x_test = x_test / 255.0
+
+print("Training images:", x_train.shape)
+print("Test images    :", x_test.shape)
+print("Pixel range    :", x_train.min(), "to", x_train.max())
+# Look at the first training image
+plt.imshow(x_train[0], cmap="gray")
+plt.title(f"Label: {y_train[0]}")
+plt.show()
+model = keras.Sequential([
+    keras.Input(shape=(28, 28)),
+    keras.layers.Flatten(),
+    keras.layers.Dense(128, activation="relu"),
+    keras.layers.Dense(10, activation="softmax"),
+])
+
+model.summary()
+model.compile(
+    optimizer="sgd",
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
+)
+
+history = model.fit(
+    x_train, y_train,
+    validation_data=(x_test, y_test),
+    epochs=10,
+)
+test_loss, test_acc = model.evaluate(x_test, y_test)
+print(f"Test loss     = {test_loss:.3f}")
+print(f"Test accuracy = {test_acc:.3f}")
+# Predict one random test image
+n = random.randint(0, len(x_test) - 1)
+
+plt.imshow(x_test[n], cmap="gray")
+plt.show()
+
+prediction = model.predict(x_test[n:n + 1])
+print("Predicted digit:", np.argmax(prediction))
+print("Actual digit   :", y_test[n])
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+axes[0].plot(history.history["accuracy"], label="Train")
+axes[0].plot(history.history["val_accuracy"], label="Validation")
+axes[0].set_title("Model accuracy")
+axes[0].set_xlabel("Epoch")
+axes[0].set_ylabel("Accuracy")
+axes[0].legend()
+
+axes[1].plot(history.history["loss"], label="Train")
+axes[1].plot(history.history["val_loss"], label="Validation")
+axes[1].set_title("Model loss")
+axes[1].set_xlabel("Epoch")
+axes[1].set_ylabel("Loss")
+axes[1].legend()
+
+plt.show()

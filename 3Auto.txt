@@ -1,0 +1,148 @@
+import tensorflow as tf
+import numpy as np
+import matplotlib.pyplot as plt
+
+from tensorflow.keras.datasets import mnist
+from tensorflow.keras import layers, models
+(X_train, y_train), (X_test, y_test) = mnist.load_data()
+
+print("Training data:", X_train.shape)
+print("Testing data:", X_test.shape)
+# Normalize images
+X_train = X_train.astype('float32') / 255.0
+X_test = X_test.astype('float32') / 255.0
+
+# Keep only digits 0-8 for normal training data
+X_train_normal = X_train[y_train != 9]
+
+# Keep digit 9 as anomalous test data
+X_test_normal = X_test[y_test != 9]
+X_test_anomaly = X_test[y_test == 9]
+
+print("Normal training data:", X_train_normal.shape)
+print("Normal testing data:", X_test_normal.shape)
+print("Anomaly testing data:", X_test_anomaly.shape)
+plt.figure(figsize=(10, 4))
+
+for i in range(10):
+    plt.subplot(2, 5, i + 1)
+    plt.imshow(X_train_normal[i], cmap='gray')
+    plt.axis('off')
+
+plt.suptitle("Normal Images")
+plt.show()
+input_img = layers.Input(shape=(28, 28))
+
+x = layers.Flatten()(input_img)
+x = layers.Dense(128, activation='relu')(x)
+latent = layers.Dense(32, activation='relu')(x)
+
+encoder = models.Model(input_img, latent, name="Encoder")
+
+encoder.summary()
+latent_input = layers.Input(shape=(32,))
+
+x = layers.Dense(128, activation='relu')(latent_input)
+x = layers.Dense(784, activation='sigmoid')(x)
+output_img = layers.Reshape((28, 28))(x)
+
+decoder = models.Model(latent_input, output_img, name="Decoder")
+
+decoder.summary()
+autoencoder_input = layers.Input(shape=(28, 28))
+
+encoded = encoder(autoencoder_input)
+decoded = decoder(encoded)
+
+autoencoder = models.Model(
+    autoencoder_input,
+    decoded,
+    name="Autoencoder"
+)
+
+autoencoder.summary()
+autoencoder.compile(
+    optimizer='adam',
+    loss='mse',
+    metrics=['mae']
+)
+
+print("Autoencoder compiled successfully!")
+history = autoencoder.fit(
+    X_train_normal,
+    X_train_normal,
+    epochs=10,
+    batch_size=256,
+    validation_split=0.1,
+    shuffle=True
+)
+# Reconstruct normal and anomalous images
+normal_predictions = autoencoder.predict(X_test_normal)
+anomaly_predictions = autoencoder.predict(X_test_anomaly)
+
+# Calculate Mean Squared Error
+normal_error = np.mean(
+    np.square(X_test_normal - normal_predictions),
+    axis=(1, 2)
+)
+
+anomaly_error = np.mean(
+    np.square(X_test_anomaly - anomaly_predictions),
+    axis=(1, 2)
+)
+
+print("Average Normal Error:", np.mean(normal_error))
+print("Average Anomaly Error:", np.mean(anomaly_error))
+threshold = np.percentile(normal_error, 95)
+
+print("Anomaly Threshold:", threshold)
+
+print("Normal samples detected as anomalies:",
+      np.sum(normal_error > threshold))
+
+print("Anomalies detected:",
+      np.sum(anomaly_error > threshold))
+plt.figure(figsize=(8, 5))
+
+plt.hist(normal_error, bins=50, alpha=0.6,
+         label='Normal Images')
+
+plt.hist(anomaly_error, bins=50, alpha=0.6,
+         label='Anomaly Images')
+
+plt.axvline(threshold, linestyle='dashed',
+            label='Threshold')
+
+plt.title("Anomaly Detection using Autoencoder")
+plt.xlabel("Reconstruction Error")
+plt.ylabel("Frequency")
+plt.legend()
+plt.show()
+plt.figure(figsize=(10, 5))
+
+for i in range(5):
+    # Original image
+    plt.subplot(2, 5, i + 1)
+    plt.imshow(X_test_anomaly[i], cmap='gray')
+    plt.title("Original")
+    plt.axis('off')
+
+    # Reconstructed image
+    plt.subplot(2, 5, i + 6)
+    plt.imshow(anomaly_predictions[i], cmap='gray')
+    plt.title("Reconstructed")
+    plt.axis('off')
+
+plt.tight_layout()
+plt.show()
+plt.figure(figsize=(8, 5))
+
+plt.plot(history.history['loss'], label='Training Loss')
+plt.plot(history.history['val_loss'], label='Validation Loss')
+
+plt.title("Autoencoder Training Loss")
+plt.xlabel("Epochs")
+plt.ylabel("MSE Loss")
+plt.legend()
+plt.grid()
+plt.show()
