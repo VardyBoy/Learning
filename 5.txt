@@ -1,0 +1,142 @@
+
+import tensorflow as tf
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.applications import MobileNetV2
+from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
+from tensorflow.keras import layers, models
+IMG_SIZE = 224
+BATCH_SIZE = 32
+EPOCHS = 5
+
+dataset_path = "PetImages"
+
+print("Dataset found:", os.path.exists(r"C:\Users\Var\Desktop\COLLEGE\BE Manual\DL_Practical\Pracs\DL_Practical\kagglecatsanddogs_5340"))
+#print("Folders:", os.listdir(r"C:\Users\Dell\OneDrive\Desktop\DL_Practical\5th chit\kagglecatsanddogs_5340\PetImages"))
+from PIL import Image
+import os
+
+small_path = r"C:\Users\Var\Desktop\COLLEGE\BE Manual\DL_Practical\Pracs\DL_Practical\kagglecatsanddogs_5340\PetImages"
+
+removed = 0
+
+for category in ["Cat", "Dog"]:
+    folder = os.path.join(small_path, category)
+
+    for filename in os.listdir(folder):
+        filepath = os.path.join(folder, filename)
+
+        try:
+            with Image.open(filepath) as img:
+                img.verify()
+
+        except Exception:
+            os.remove(filepath)
+            removed += 1
+            print("Removed:", filename)
+
+print("Cleaning completed!")
+print("Corrupted images removed:", removed)
+for category in ["Cat", "Dog"]:
+    folder = os.path.join(small_path, category)
+    print(category, "images:", len(os.listdir(folder)))
+train_datagen = ImageDataGenerator(
+    preprocessing_function=preprocess_input,
+    rotation_range=20,
+    zoom_range=0.2,
+    horizontal_flip=True,
+    validation_split=0.2
+)
+
+validation_datagen = ImageDataGenerator(
+    preprocessing_function=preprocess_input,
+    validation_split=0.2
+)
+
+train_data = train_datagen.flow_from_directory(
+    small_path,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='binary',
+    subset='training',
+    seed=42
+)
+
+validation_data = validation_datagen.flow_from_directory(
+    small_path,
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='binary',
+    subset='validation',
+    seed=42,
+    shuffle=False
+)
+
+# Load pretrained MobileNetV2 model
+base_model = MobileNetV2(
+    weights='imagenet',
+    include_top=False,
+    input_shape=(224, 224, 3)
+)
+
+# Freeze pretrained layers
+base_model.trainable = False
+
+# Build the complete model
+inputs = layers.Input(shape=(224, 224, 3))
+
+x = base_model(inputs, training=False)
+x = layers.GlobalAveragePooling2D()(x)
+x = layers.Dropout(0.2)(x)
+
+outputs = layers.Dense(1, activation='sigmoid')(x)
+
+model = models.Model(inputs, outputs)
+
+# Compile the model
+model.compile(
+    optimizer='adam',
+    loss='binary_crossentropy',
+    metrics=['accuracy']
+)
+
+
+
+history = model.fit(
+    train_data,
+    validation_data=validation_data,
+    epochs=3
+)
+model.summary()
+# Unfreeze the pretrained model
+base_model.trainable = True
+
+# Freeze all layers except the last 20
+for layer in base_model.layers[:-20]:
+    layer.trainable = False
+
+# Keep Batch Normalization layers frozen
+for layer in base_model.layers:
+    if isinstance(layer, layers.BatchNormalization):
+        layer.trainable = False
+
+# Compile with a lower learning rate
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=0.00001),
+    loss='binary_crossentropy',
+    metrics=['accuracy']
+)
+
+print("Model is ready for fine-tuning!")
+fine_tune_history = model.fit(
+    train_data,
+    validation_data=validation_data,
+    epochs=2
+)
+test_loss, test_accuracy = model.evaluate(validation_data)
+
+print("Test Loss:", test_loss)
+print("Test Accuracy:", test_accuracy * 100, "%")
